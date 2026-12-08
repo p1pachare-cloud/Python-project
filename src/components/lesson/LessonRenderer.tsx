@@ -1,12 +1,28 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { type Lesson, type Block } from "@/lib/content/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CodeEditor } from "@/components/editor/CodeEditor";
+import {
+  getGuestLessonState,
+  saveGuestLessonDraft,
+  saveGuestLessonQuizAnswer,
+  recordGuestLessonCompletion,
+} from "@/lib/guest/storage";
+
+const emptySubscribe = () => () => {};
+
+function useIsHydrated(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
 
 export interface LessonRendererProps {
   lesson: Lesson;
@@ -19,12 +35,23 @@ export function LessonRenderer({
   courseSlug,
   moduleSlug,
 }: LessonRendererProps) {
-  // Client state for hints
-  const [revealedHints, setRevealedHints] = useState<number>(0);
-  const [exercisePassed, setExercisePassed] = useState<boolean>(false);
+  const isHydrated = useIsHydrated();
 
-  // Client state for quizzes (blockIndex -> selectedOptionIndex)
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  // Client state for hints and user interactions after mount
+  const [revealedHints, setRevealedHints] = useState<number>(0);
+  const [passedOverride, setPassedOverride] = useState<boolean | null>(null);
+  const [draftOverride, setDraftOverride] = useState<string | null>(null);
+  const [quizOverrides, setQuizOverrides] = useState<Record<number, number>>({});
+
+  // Server render and initial client render use identical defaults;
+  // saved guest state is loaded only after client mount (isHydrated === true).
+  const savedState = isHydrated ? getGuestLessonState(lesson.id) : null;
+  const exercisePassed = passedOverride ?? savedState?.completed ?? false;
+  const activeDraft =
+    draftOverride ?? savedState?.draft ?? lesson.exercise?.starterCode ?? "";
+  const quizAnswers: Record<number, number> = savedState
+    ? { ...savedState.quizAnswers, ...quizOverrides }
+    : quizOverrides;
 
   const handleRevealHint = () => {
     if (lesson.exercise && revealedHints < lesson.exercise.hints.length) {
@@ -33,10 +60,11 @@ export function LessonRenderer({
   };
 
   const handleSelectQuiz = (blockIndex: number, optionIndex: number) => {
-    setQuizAnswers((prev) => ({
+    setQuizOverrides((prev) => ({
       ...prev,
       [blockIndex]: optionIndex,
     }));
+    saveGuestLessonQuizAnswer(lesson.id, blockIndex, optionIndex);
   };
 
   return (
@@ -237,11 +265,19 @@ export function LessonRenderer({
           {/* Interactive Code Editor (Phase 4 Pyodide + Monaco) */}
           <div className="mb-6">
             <CodeEditor
-              initialCode={lesson.exercise.starterCode}
+              key={`${lesson.id}-${isHydrated ? "client" : "ssr"}`}
+              initialCode={activeDraft}
               tests={lesson.exercise.visibleTests}
               title={`Exercise: ${lesson.title}`}
+              onCodeChange={(newCode) => {
+                setDraftOverride(newCode);
+                saveGuestLessonDraft(lesson.id, newCode);
+              }}
               onRunComplete={(allPassed) => {
-                setExercisePassed(allPassed);
+                setPassedOverride(allPassed);
+                if (allPassed && lesson.exercise) {
+                  recordGuestLessonCompletion(lesson.id, lesson.exercise.xp);
+                }
               }}
             />
           </div>

@@ -6,6 +6,11 @@ import {
   saveGuestChallengeDraft,
   getGuestChallengeDraft,
   recordGuestChallengeCompletion,
+  saveGuestLessonDraft,
+  getGuestLessonDraft,
+  saveGuestLessonQuizAnswer,
+  recordGuestLessonCompletion,
+  getGuestLessonState,
   clearGuestProgress,
   GuestProgressSchema,
 } from "../src/lib/guest/storage.ts";
@@ -132,5 +137,106 @@ describe("Guest Mode Local Storage", () => {
 
     const parsed = GuestProgressSchema.safeParse(valid);
     assert.equal(parsed.success, true);
+  });
+
+  it("saves and retrieves a lesson code draft", () => {
+    const lessonId = "py-basics.first-steps.hello-world";
+    const code = "print('Hello from lesson!')\n";
+
+    saveGuestLessonDraft(lessonId, code);
+
+    assert.equal(getGuestLessonDraft(lessonId), code);
+    const state = getGuestLessonState(lessonId);
+    assert.equal(state.draft, code);
+    assert.equal(state.completed, false);
+  });
+
+  it("records lesson completion, increments XP once, and preserves challenge XP", () => {
+    const lessonId = "py-basics.first-steps.hello-world";
+    recordGuestChallengeCompletion("sum-two-numbers", 30);
+
+    const first = recordGuestLessonCompletion(lessonId, 20);
+    assert.equal(first.alreadyCompleted, false);
+    assert.equal(first.totalXp, 50);
+
+    const duplicate = recordGuestLessonCompletion(lessonId, 20);
+    assert.equal(duplicate.alreadyCompleted, true);
+    assert.equal(duplicate.totalXp, 50);
+
+    const state = getGuestLessonState(lessonId);
+    assert.equal(state.completed, true);
+  });
+
+  it("persists lesson drafts, quiz answers, and completion across simulated reloads", () => {
+    const lessonId = "py-basics.first-steps.variables";
+    saveGuestLessonDraft(lessonId, "x = 10\nprint(x)");
+    saveGuestLessonQuizAnswer(lessonId, 2, 1);
+    recordGuestLessonCompletion(lessonId, 20);
+
+    // Re-read directly from underlying localStorage as a fresh page load would
+    const reloaded = getGuestLessonState(lessonId);
+    assert.equal(reloaded.completed, true);
+    assert.equal(reloaded.draft, "x = 10\nprint(x)");
+    assert.deepEqual(reloaded.quizAnswers, { 2: 1 });
+  });
+
+  it("migrates legacy guest storage payloads lacking lesson fields cleanly", () => {
+    const legacyPayload = {
+      version: 1,
+      completedChallenges: [
+        {
+          challengeId: "is-even",
+          completedAt: new Date().toISOString(),
+          xp: 30,
+        },
+      ],
+      drafts: {
+        "is-even": {
+          code: "def is_even(n): return n % 2 == 0",
+          updatedAt: new Date().toISOString(),
+        },
+      },
+      stats: {
+        totalXp: 30,
+        streakDays: 0,
+        lastActiveDate: "2026-11-01",
+      },
+    };
+
+    mockStorage.set(GUEST_STORAGE_KEY, JSON.stringify(legacyPayload));
+    const progress = getGuestProgress();
+    assert.equal(progress.completedChallenges.length, 1);
+    assert.deepEqual(progress.completedLessons, []);
+    assert.deepEqual(progress.lessonDrafts, {});
+    assert.deepEqual(progress.lessonQuizzes, {});
+  });
+
+  it("returns deterministic empty lesson state in SSR and does not overwrite storage on read", () => {
+    const lessonId = "py-basics.first-steps.ssr-check";
+    saveGuestLessonDraft(lessonId, "print('saved')");
+    saveGuestLessonQuizAnswer(lessonId, 0, 1);
+    recordGuestLessonCompletion(lessonId, 20);
+    const rawBeforeRead = mockStorage.get(GUEST_STORAGE_KEY);
+
+    // Simulate SSR (window === undefined)
+    const originalWindow = (globalThis as unknown as { window?: unknown }).window;
+    delete (globalThis as unknown as { window?: unknown }).window;
+    try {
+      const ssrState = getGuestLessonState(lessonId);
+      assert.deepEqual(ssrState, {
+        completed: false,
+        draft: null,
+        quizAnswers: {},
+      });
+    } finally {
+      (globalThis as unknown as { window?: unknown }).window = originalWindow;
+    }
+
+    // Client read restores saved state without mutating stored JSON
+    const clientState = getGuestLessonState(lessonId);
+    assert.equal(clientState.completed, true);
+    assert.equal(clientState.draft, "print('saved')");
+    assert.deepEqual(clientState.quizAnswers, { 0: 1 });
+    assert.equal(mockStorage.get(GUEST_STORAGE_KEY), rawBeforeRead);
   });
 });

@@ -18,6 +18,12 @@ export const GuestChallengeCompletionSchema = z.object({
   xp: z.number().int().nonnegative(),
 });
 
+export const GuestLessonCompletionSchema = z.object({
+  lessonId: z.string(),
+  completedAt: z.string().datetime(),
+  xp: z.number().int().nonnegative(),
+});
+
 export const GuestDraftSchema = z.object({
   code: z.string(),
   updatedAt: z.string().datetime(),
@@ -32,11 +38,17 @@ export const GuestStatsSchema = z.object({
 export const GuestProgressSchema = z.object({
   version: z.literal(1).default(1),
   completedChallenges: z.array(GuestChallengeCompletionSchema).default([]),
+  completedLessons: z.array(GuestLessonCompletionSchema).default([]),
   drafts: z.record(z.string(), GuestDraftSchema).default({}),
+  lessonDrafts: z.record(z.string(), GuestDraftSchema).default({}),
+  lessonQuizzes: z
+    .record(z.string(), z.record(z.string(), z.number().int().nonnegative()))
+    .default({}),
   stats: GuestStatsSchema.default({ totalXp: 0, streakDays: 0, lastActiveDate: null }),
 });
 
 export type GuestChallengeCompletion = z.infer<typeof GuestChallengeCompletionSchema>;
+export type GuestLessonCompletion = z.infer<typeof GuestLessonCompletionSchema>;
 export type GuestDraft = z.infer<typeof GuestDraftSchema>;
 export type GuestStats = z.infer<typeof GuestStatsSchema>;
 export type GuestProgress = z.infer<typeof GuestProgressSchema>;
@@ -44,7 +56,10 @@ export type GuestProgress = z.infer<typeof GuestProgressSchema>;
 const DEFAULT_GUEST_PROGRESS: GuestProgress = {
   version: 1,
   completedChallenges: [],
+  completedLessons: [],
   drafts: {},
+  lessonDrafts: {},
+  lessonQuizzes: {},
   stats: {
     totalXp: 0,
     streakDays: 0,
@@ -167,6 +182,130 @@ export function recordGuestChallengeCompletion(challengeId: string, xp: number):
     alreadyCompleted: false,
     totalXp: newTotalXp,
   };
+}
+
+/**
+ * Retrieves the saved code draft for a given lesson.
+ */
+export function getGuestLessonDraft(lessonId: string): string | null {
+  const progress = getGuestProgress();
+  return progress.lessonDrafts[lessonId]?.code ?? null;
+}
+
+/**
+ * Saves a code draft for a given lesson.
+ */
+export function saveGuestLessonDraft(lessonId: string, code: string): void {
+  const progress = getGuestProgress();
+  const updated: GuestProgress = {
+    ...progress,
+    lessonDrafts: {
+      ...progress.lessonDrafts,
+      [lessonId]: {
+        code,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  };
+  saveGuestProgress(updated);
+}
+
+/**
+ * Saves a selected quiz answer for a lesson block index.
+ */
+export function saveGuestLessonQuizAnswer(
+  lessonId: string,
+  blockIndex: number,
+  optionIndex: number
+): void {
+  if (!Number.isInteger(blockIndex) || blockIndex < 0) return;
+  if (!Number.isInteger(optionIndex) || optionIndex < 0) return;
+
+  const progress = getGuestProgress();
+  const existingLessonQuizzes = progress.lessonQuizzes[lessonId] ?? {};
+  const updated: GuestProgress = {
+    ...progress,
+    lessonQuizzes: {
+      ...progress.lessonQuizzes,
+      [lessonId]: {
+        ...existingLessonQuizzes,
+        [String(blockIndex)]: optionIndex,
+      },
+    },
+  };
+  saveGuestProgress(updated);
+}
+
+/**
+ * Records a lesson completion in Guest Mode and updates personal XP.
+ * If the lesson was already completed, XP is not re-awarded.
+ */
+export function recordGuestLessonCompletion(
+  lessonId: string,
+  xp: number
+): {
+  alreadyCompleted: boolean;
+  totalXp: number;
+} {
+  const safeXp = Math.max(0, Math.floor(xp));
+  const progress = getGuestProgress();
+  const existing = progress.completedLessons.find((l) => l.lessonId === lessonId);
+
+  if (existing) {
+    return {
+      alreadyCompleted: true,
+      totalXp: progress.stats.totalXp,
+    };
+  }
+
+  const newTotalXp = progress.stats.totalXp + safeXp;
+  const today = new Date().toISOString().slice(0, 10);
+  const updated: GuestProgress = {
+    ...progress,
+    completedLessons: [
+      ...progress.completedLessons,
+      {
+        lessonId,
+        completedAt: new Date().toISOString(),
+        xp: safeXp,
+      },
+    ],
+    stats: {
+      ...progress.stats,
+      totalXp: newTotalXp,
+      lastActiveDate: today,
+    },
+  };
+
+  saveGuestProgress(updated);
+  return {
+    alreadyCompleted: false,
+    totalXp: newTotalXp,
+  };
+}
+
+/**
+ * Retrieves all saved guest state for a specific lesson (completion, draft, quiz answers).
+ */
+export function getGuestLessonState(lessonId: string): {
+  completed: boolean;
+  draft: string | null;
+  quizAnswers: Record<number, number>;
+} {
+  const progress = getGuestProgress();
+  const completed = progress.completedLessons.some((l) => l.lessonId === lessonId);
+  const draft = progress.lessonDrafts[lessonId]?.code ?? null;
+  const rawQuizzes = progress.lessonQuizzes[lessonId] ?? {};
+  const quizAnswers: Record<number, number> = {};
+
+  for (const [k, v] of Object.entries(rawQuizzes)) {
+    const idx = Number(k);
+    if (Number.isInteger(idx) && idx >= 0) {
+      quizAnswers[idx] = v;
+    }
+  }
+
+  return { completed, draft, quizAnswers };
 }
 
 /**
