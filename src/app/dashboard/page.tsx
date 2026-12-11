@@ -81,6 +81,12 @@ async function DashboardContent() {
             >
               All Courses
             </Link>
+            <Link
+              href="/profile"
+              className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+            >
+              Profile
+            </Link>
             <form action="/auth/signout" method="POST">
               <button
                 type="submit"

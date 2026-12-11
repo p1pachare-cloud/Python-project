@@ -100,12 +100,20 @@ export function LoginForm() {
       </div>
 
       <div>
-        <label
-          htmlFor="password-input"
-          className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2"
-        >
-          Password
-        </label>
+        <div className="flex items-center justify-between mb-2">
+          <label
+            htmlFor="password-input"
+            className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+          >
+            Password
+          </label>
+          <Link
+            href="/reset"
+            className="text-xs text-teal-400 hover:text-teal-300 underline underline-offset-4"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <input
           id="password-input"
           type="password"

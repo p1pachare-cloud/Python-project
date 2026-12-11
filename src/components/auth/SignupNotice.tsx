@@ -181,7 +181,15 @@ export function SignupNotice() {
               className="mt-1 w-4 h-4 rounded bg-slate-950 border-slate-700 text-teal-400 focus:ring-teal-400 focus:ring-offset-slate-900"
             />
             <span className="text-xs text-slate-300 leading-normal">
-              I certify that I am at least 18 years of age and agree to the platform preview terms.
+              I certify that I am at least 18 years of age and agree to the{" "}
+              <Link href="/terms" className="text-teal-400 hover:text-teal-300 underline underline-offset-2">
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="text-teal-400 hover:text-teal-300 underline underline-offset-2">
+                Privacy Notice
+              </Link>
+              .
             </span>
           </label>
         </div>

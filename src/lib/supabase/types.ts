@@ -3,7 +3,7 @@
  * Matches supabase/migrations/20261031000001_auth_profiles.sql
  */
 
-export interface Profile {
+export type Profile = {
   id: string;
   display_name: string;
   avatar_id: string;
@@ -11,9 +11,9 @@ export interface Profile {
   age_band: "adult";
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       profiles: {
@@ -38,5 +38,6 @@ export interface Database {
     Views: Record<string, never>;
     Functions: Record<string, never>;
     Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
-}
+};

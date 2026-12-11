@@ -259,11 +259,17 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--stone-500)]">
           <p>© 2026 PyQuest. Built with Next.js, TypeScript, and Pyodide.</p>
           <div className="flex items-center gap-4">
-            <span className="hover:underline cursor-pointer">Privacy Outline</span>
+            <Link href="/privacy" className="hover:underline hover:text-[var(--stone-800)]">
+              Privacy
+            </Link>
             <span>·</span>
-            <span className="hover:underline cursor-pointer">Terms Outline</span>
+            <Link href="/terms" className="hover:underline hover:text-[var(--stone-800)]">
+              Terms
+            </Link>
             <span>·</span>
-            <span className="hover:underline cursor-pointer">Design System</span>
+            <Link href="/rules" className="hover:underline hover:text-[var(--stone-800)]">
+              Rules
+            </Link>
           </div>
         </div>
       </footer>
